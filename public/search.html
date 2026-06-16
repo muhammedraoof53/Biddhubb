@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Browse auctions — BidHub</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div id="navbar"></div>
+
+  <div class="container">
+    <h1 class="page-title" id="pageTitle">All auctions</h1>
+    <p class="page-sub" id="resultCount"></p>
+
+    <div class="chips" id="categoryChips"></div>
+
+    <div style="display:flex; gap:10px; align-items:center; margin-bottom:20px; flex-wrap:wrap;">
+      <label for="sortSelect" style="color:var(--text-dim); font-size:0.85rem;">Sort by</label>
+      <select id="sortSelect" style="background:var(--bg-elev); color:var(--text); border:1px solid var(--border); border-radius:var(--radius); padding:8px 12px; font-size:0.85rem;">
+        <option value="ending">Ending soon</option>
+        <option value="new">Newest</option>
+        <option value="price-low">Price: low to high</option>
+        <option value="price-high">Price: high to low</option>
+        <option value="bids">Most bids</option>
+      </select>
+    </div>
+
+    <div id="resultsGrid"></div>
+  </div>
+
+  <div id="footer"></div>
+
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const query = (params.get("q") || "").trim().toLowerCase();
+    const category = params.get("category") || "";
+    let sort = params.get("sort") || "ending";
+
+    document.getElementById("sortSelect").value = sort;
+
+    document.getElementById("categoryChips").innerHTML = CATEGORIES.map(c => {
+      const active = c === category ? "active" : "";
+      const url = new URLSearchParams(window.location.search);
+      if (c === category) {
+        url.delete("category");
+      } else {
+        url.set("category", c);
+      }
+      return `<a class="chip ${active}" href="search.html?${url.toString()}">${c}</a>`;
+    }).join("") + (category ? `<a class="chip" href="search.html?${(() => { const u = new URLSearchParams(window.location.search); u.delete("category"); return u.toString(); })()}">Clear ✕</a>` : "");
+
+    async function render() {
+      // Filtering & sorting happens on the backend; pass current params through.
+      let listings = await getListings({ q: query, category, sort });
+
+      let title = "All auctions";
+      if (query) title = `Results for "${query}"`;
+      else if (category) title = category;
+      document.getElementById("pageTitle").textContent = title;
+      document.getElementById("resultCount").textContent = `${listings.length} listing${listings.length === 1 ? "" : "s"} found`;
+
+      renderListingGrid(
+        document.getElementById("resultsGrid"),
+        listings,
+        query ? `No results for "${query}". Try a different search term.` : "No listings in this category yet."
+      );
+    }
+
+    document.getElementById("sortSelect").addEventListener("change", (e) => {
+      sort = e.target.value;
+      const url = new URLSearchParams(window.location.search);
+      url.set("sort", sort);
+      history.replaceState(null, "", "search.html?" + url.toString());
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>

@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BidHub — Bid. Win. Own it.</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div id="navbar"></div>
+
+  <section class="hero">
+    <div class="container">
+      <h1>Bid bold.<br>Win <span class="accent">big</span>.</h1>
+      <p>BidHub is a live auction marketplace where every listing has a clock and every bid counts. List what you have, chase what you want.</p>
+      <div style="display:flex; gap:12px; flex-wrap:wrap;">
+        <a href="search.html" class="btn btn-primary">Browse auctions</a>
+        <a href="create-listing.html" class="btn">Start selling</a>
+      </div>
+      <div class="hero-stats" id="heroStats"></div>
+    </div>
+  </section>
+
+  <div class="container">
+    <div class="chips" id="categoryChips"></div>
+
+    <section class="section">
+      <div class="section-head">
+        <h2>Ending soon</h2>
+        <a class="view-all" href="search.html?sort=ending">View all →</a>
+      </div>
+      <div id="endingSoonGrid"></div>
+    </section>
+
+    <section class="section">
+      <div class="section-head">
+        <h2>Newest listings</h2>
+        <a class="view-all" href="search.html?sort=new">View all →</a>
+      </div>
+      <div id="newestGrid"></div>
+    </section>
+  </div>
+
+  <div id="footer"></div>
+
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script>
+    document.addEventListener("DOMContentLoaded", async () => {
+      const listings = await getListings();
+      const active = listings.filter(l => !timeRemaining(l.endTime).ended);
+
+      // Hero stats
+      const totalBids = listings.reduce((sum, l) => sum + l.bids.length, 0);
+      document.getElementById("heroStats").innerHTML = `
+        <div class="hero-stat"><div class="num">${active.length}</div><div class="label">Live auctions</div></div>
+        <div class="hero-stat"><div class="num">${totalBids}</div><div class="label">Bids placed</div></div>
+        <div class="hero-stat"><div class="num">${CATEGORIES.length}</div><div class="label">Categories</div></div>
+      `;
+
+      // Category chips
+      document.getElementById("categoryChips").innerHTML = CATEGORIES.map(c =>
+        `<a class="chip" href="search.html?category=${encodeURIComponent(c)}">${c}</a>`
+      ).join("");
+
+      // Ending soon
+      const endingSoon = [...active]
+        .sort((a, b) => new Date(a.endTime) - new Date(b.endTime))
+        .slice(0, 4);
+      renderListingGrid(document.getElementById("endingSoonGrid"), endingSoon, "No live auctions right now.");
+
+      // Newest
+      const newest = [...listings]
+        .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
+        .slice(0, 8);
+      renderListingGrid(document.getElementById("newestGrid"), newest, "No listings yet — be the first to sell something!");
+    });
+  </script>
+</body>
+</html>

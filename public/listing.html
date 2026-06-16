@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Listing — BidHub</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div id="navbar"></div>
+
+  <div class="container">
+    <div id="content"></div>
+  </div>
+
+  <div id="footer"></div>
+
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script>
+    const listingId = new URLSearchParams(window.location.search).get("id");
+    const contentEl = document.getElementById("content");
+    let countdownInterval;
+
+    async function render() {
+      const listing = await getListingById(listingId);
+
+      if (!listing) {
+        contentEl.innerHTML = `
+          <div class="empty-state" style="padding-top:80px;">
+            <div class="icon">📦</div>
+            <h3>Listing not found</h3>
+            <p>This item may have been removed.</p>
+            <a href="search.html" class="btn btn-primary" style="margin-top:16px;">Browse auctions</a>
+          </div>
+        `;
+        return;
+      }
+
+      const tr = timeRemaining(listing.endTime);
+      const user = await getCurrentUser();
+      const isOwner = user && user.id === listing.sellerId;
+      const minBid = listing.currentBid + (listing.bids.length === 0 ? 0 : listing.bidIncrement);
+      const suggestedBid = listing.bids.length === 0 ? listing.startingPrice : minBid;
+
+      const imagesHTML = listing.images.length
+        ? `
+          <div class="main-img" id="mainImg">
+            <img src="${listing.images[0]}" alt="${escapeHTML(listing.title)}" id="mainImgEl">
+          </div>
+          ${listing.images.length > 1 ? `
+            <div class="thumb-row">
+              ${listing.images.map((img, i) => `<div class="thumb" data-src="${img}"><img src="${img}" alt="Thumbnail ${i + 1}"></div>`).join("")}
+            </div>
+          ` : ""}
+        `
+        : `<div class="main-img"><span>No image provided</span></div>`;
+
+      contentEl.innerHTML = `
+        <div class="listing-detail">
+          <div class="detail-imgs">
+            ${imagesHTML}
+          </div>
+
+          <div class="detail-info">
+            <div class="category-tag">${escapeHTML(listing.category)}</div>
+            <h1>${escapeHTML(listing.title)}</h1>
+
+            <div class="bid-box">
+              <div class="bid-row">
+                <span class="label">${listing.bids.length ? "Current bid" : "Starting bid"}</span>
+                <span class="label">${listing.bids.length} bid${listing.bids.length === 1 ? "" : "s"}</span>
+              </div>
+              <div class="current-bid">${formatPrice(listing.currentBid)}</div>
+              <div class="countdown ${tr.urgent ? "urgent" : ""}" id="countdown">${tr.ended ? "Auction ended" : tr.text}</div>
+
+              ${tr.ended ? `
+                <div class="error-msg show" style="margin-bottom:0;">This auction has ended${listing.bids.length ? ` — won by ${escapeHTML(listing.bids[0].userName)} at ${formatPrice(listing.bids[0].amount)}.` : " with no bids."}</div>
+              ` : isOwner ? `
+                <div class="field-hint" style="margin-top:10px;">This is your listing. You can't bid on your own item.</div>
+              ` : `
+                <div class="error-msg" id="bidError" style="margin-bottom:10px;"></div>
+                <form class="bid-form" id="bidForm">
+                  <input type="number" id="bidAmount" step="0.01" min="${suggestedBid}" value="${suggestedBid.toFixed(2)}" required>
+                  <button type="submit" class="btn btn-primary">Place bid</button>
+                </form>
+                <div class="field-hint">Minimum bid: ${formatPrice(suggestedBid)}</div>
+              `}
+            </div>
+
+            ${listing.bids.length ? `
+              <div class="bid-history">
+                <h3>Bid history</h3>
+                ${listing.bids.slice(0, 10).map(b => `
+                  <div class="bid-entry">
+                    <span class="who">${escapeHTML(b.userName)}</span>
+                    <span class="amt">${formatPrice(b.amount)}</span>
+                    <span class="when">${new Date(b.time).toLocaleString()}</span>
+                  </div>
+                `).join("")}
+              </div>
+            ` : ""}
+
+            <div class="description-block">
+              <h3>Description</h3>
+              <p style="white-space:pre-wrap;">${escapeHTML(listing.description)}</p>
+            </div>
+
+            <div class="seller-card">
+              <span class="avatar">${initials(listing.sellerName)}</span>
+              <div>
+                <div class="name">${escapeHTML(listing.sellerName)}</div>
+                <div class="meta">Seller · Listed ${new Date(listing.createdAt).toLocaleDateString()}</div>
+              </div>
+            </div>
+
+            ${isOwner ? `
+              <button class="btn btn-danger btn-block" id="deleteBtn" style="margin-top:16px;">Remove listing</button>
+            ` : ""}
+          </div>
+        </div>
+      `;
+
+      // Thumbnail switching
+      contentEl.querySelectorAll(".thumb").forEach(thumb => {
+        thumb.addEventListener("click", () => {
+          document.getElementById("mainImgEl").src = thumb.dataset.src;
+        });
+      });
+
+      // Bid form
+      const bidForm = document.getElementById("bidForm");
+      if (bidForm) {
+        bidForm.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const errorEl = document.getElementById("bidError");
+          errorEl.classList.remove("show");
+
+          const currentUser = await getCurrentUser();
+          if (!currentUser) {
+            window.location.href = `signin.html?next=listing.html?id=${listing.id}`;
+            return;
+          }
+
+          const amount = document.getElementById("bidAmount").value;
+          try {
+            await placeBid(listing.id, amount);
+            toast("Bid placed! You're currently leading.");
+            render();
+          } catch (err) {
+            errorEl.textContent = err.message;
+            errorEl.classList.add("show");
+          }
+        });
+      }
+
+      // Delete listing
+      const deleteBtn = document.getElementById("deleteBtn");
+      if (deleteBtn) {
+        deleteBtn.addEventListener("click", async () => {
+          if (!confirm("Remove this listing permanently?")) return;
+          try {
+            await deleteListing(listing.id);
+            toast("Listing removed.");
+            setTimeout(() => window.location.href = "dashboard.html", 500);
+          } catch (err) {
+            toast(err.message);
+          }
+        });
+      }
+
+      // Live countdown
+      clearInterval(countdownInterval);
+      if (!tr.ended) {
+        countdownInterval = setInterval(() => {
+          const t = timeRemaining(listing.endTime);
+          const el = document.getElementById("countdown");
+          if (!el) return;
+          if (t.ended) {
+            clearInterval(countdownInterval);
+            render();
+            return;
+          }
+          el.textContent = t.text;
+          el.classList.toggle("urgent", !!t.urgent);
+        }, 1000);
+      }
+    }
+
+    render();
+  </script>
+</body>
+</html>

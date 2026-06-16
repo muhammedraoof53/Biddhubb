@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard — BidHub</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div id="navbar"></div>
+
+  <div class="container">
+    <h1 class="page-title">Dashboard</h1>
+    <p class="page-sub">Manage your listings, track your bids, and keep an eye on the clock.</p>
+
+    <div class="dash-grid">
+      <nav class="dash-nav">
+        <div class="dash-profile">
+          <span class="avatar lg" id="profAvatar"></span>
+          <div class="name" id="profName"></div>
+          <div class="email" id="profEmail"></div>
+        </div>
+        <a class="dash-link active" data-panel="overview">Overview</a>
+        <a class="dash-link" data-panel="listings">My listings</a>
+        <a class="dash-link" data-panel="bids">My bids</a>
+        <a class="dash-link" data-panel="settings">Account</a>
+        <a class="dash-link" id="logoutLink" style="color:var(--red); margin-top:6px;">Sign out</a>
+      </nav>
+
+      <div class="dash-content">
+        <div class="dash-panel active" id="panel-overview">
+          <div class="stat-cards" id="statCards"></div>
+          <div class="section-head"><h2>Recent activity</h2></div>
+          <div id="recentActivity"></div>
+        </div>
+
+        <div class="dash-panel" id="panel-listings">
+          <div class="section-head">
+            <h2>My listings</h2>
+            <a href="create-listing.html" class="btn btn-primary btn-sm">+ New listing</a>
+          </div>
+          <div id="myListingsGrid"></div>
+        </div>
+
+        <div class="dash-panel" id="panel-bids">
+          <div class="section-head"><h2>My bids</h2></div>
+          <div id="myBidsTable"></div>
+        </div>
+
+        <div class="dash-panel" id="panel-settings">
+          <div class="panel" style="max-width:480px;">
+            <h1 style="font-size:1.3rem;">Account details</h1>
+            <div class="field">
+              <label>Name</label>
+              <input type="text" id="accName" disabled>
+            </div>
+            <div class="field">
+              <label>Email</label>
+              <input type="email" id="accEmail" disabled>
+            </div>
+            <div class="field">
+              <label>Member since</label>
+              <input type="text" id="accJoined" disabled>
+            </div>
+            <div class="field-hint">Account editing isn't available in this demo build.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="footer"></div>
+
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script>
+    document.addEventListener("DOMContentLoaded", async () => {
+      const user = await requireAuth();
+      if (!user) return;
+
+      document.getElementById("profAvatar").textContent = initials(user.name);
+      document.getElementById("profName").textContent = user.name;
+      document.getElementById("profEmail").textContent = user.email;
+      document.getElementById("accName").value = user.name;
+      document.getElementById("accEmail").value = user.email;
+      document.getElementById("accJoined").value = new Date(user.joined).toLocaleDateString();
+
+      // Panel switching
+      const links = document.querySelectorAll(".dash-link[data-panel]");
+      links.forEach(link => {
+        link.addEventListener("click", () => {
+          links.forEach(l => l.classList.remove("active"));
+          link.classList.add("active");
+          document.querySelectorAll(".dash-panel").forEach(p => p.classList.remove("active"));
+          document.getElementById(`panel-${link.dataset.panel}`).classList.add("active");
+        });
+      });
+
+      document.getElementById("logoutLink").addEventListener("click", async () => {
+        await logout();
+        window.location.href = "index.html";
+      });
+
+      // Data
+      const myListings = await getListingsBySeller(user.id);
+      const myBids = await getBidsByUser(user.id);
+      const activeListings = myListings.filter(l => !timeRemaining(l.endTime).ended);
+      const wonAuctions = myBids.filter(b => b.tr.ended && b.isWinning);
+
+      // Stat cards
+      document.getElementById("statCards").innerHTML = `
+        <div class="stat-card"><div class="val">${myListings.length}</div><div class="lbl">Total listings</div></div>
+        <div class="stat-card"><div class="val">${activeListings.length}</div><div class="lbl">Active listings</div></div>
+        <div class="stat-card"><div class="val">${myBids.length}</div><div class="lbl">Items bid on</div></div>
+        <div class="stat-card"><div class="val">${wonAuctions.length}</div><div class="lbl">Auctions won</div></div>
+      `;
+
+      // Recent activity
+      const recentBids = [...myBids]
+        .sort((a, b) => new Date(b.highestBid.time) - new Date(a.highestBid.time))
+        .slice(0, 5);
+
+      if (!recentBids.length && !myListings.length) {
+        document.getElementById("recentActivity").innerHTML = `
+          <div class="empty-state">
+            <div class="icon">⚡</div>
+            <h3>No activity yet</h3>
+            <p>Place a bid or create a listing to see activity here.</p>
+            <a href="search.html" class="btn btn-primary" style="margin-top:14px;">Browse auctions</a>
+          </div>
+        `;
+      } else {
+        document.getElementById("recentActivity").innerHTML = `
+          <table class="tbl">
+            <thead><tr><th>Item</th><th>Your bid</th><th>Status</th><th>Time left</th></tr></thead>
+            <tbody>
+              ${recentBids.map(b => {
+                let statusClass = "live", statusText = "Live";
+                if (b.tr.ended) {
+                  statusClass = b.isWinning ? "won" : "ended";
+                  statusText = b.isWinning ? "Won" : "Ended";
+                } else if (!b.isWinning) {
+                  statusClass = "outbid";
+                  statusText = "Outbid";
+                } else {
+                  statusText = "Leading";
+                }
+                return `
+                  <tr>
+                    <td><a href="listing.html?id=${b.listing.id}">${escapeHTML(b.listing.title)}</a></td>
+                    <td>${formatPrice(b.highestBid.amount)}</td>
+                    <td><span class="status-pill ${statusClass}">${statusText}</span></td>
+                    <td>${b.tr.text}</td>
+                  </tr>
+                `;
+              }).join("")}
+            </tbody>
+          </table>
+        `;
+      }
+
+      // My listings grid
+      if (!myListings.length) {
+        document.getElementById("myListingsGrid").innerHTML = `
+          <div class="empty-state">
+            <div class="icon">🏷️</div>
+            <h3>You haven't listed anything yet</h3>
+            <p>Create your first listing to start receiving bids.</p>
+            <a href="create-listing.html" class="btn btn-primary" style="margin-top:14px;">List an item</a>
+          </div>
+        `;
+      } else {
+        renderListingGrid(document.getElementById("myListingsGrid"), myListings);
+      }
+
+      // My bids table
+      if (!myBids.length) {
+        document.getElementById("myBidsTable").innerHTML = `
+          <div class="empty-state">
+            <div class="icon">💸</div>
+            <h3>No bids yet</h3>
+            <p>Find something you like and place your first bid.</p>
+            <a href="search.html" class="btn btn-primary" style="margin-top:14px;">Browse auctions</a>
+          </div>
+        `;
+      } else {
+        const sorted = [...myBids].sort((a, b) => new Date(a.listing.endTime) - new Date(b.listing.endTime));
+        document.getElementById("myBidsTable").innerHTML = `
+          <table class="tbl">
+            <thead><tr><th>Item</th><th>Your highest bid</th><th>Current price</th><th>Status</th><th>Time left</th></tr></thead>
+            <tbody>
+              ${sorted.map(b => {
+                let statusClass = "live", statusText = "Leading";
+                if (b.tr.ended) {
+                  statusClass = b.isWinning ? "won" : "ended";
+                  statusText = b.isWinning ? "Won" : "Lost";
+                } else if (!b.isWinning) {
+                  statusClass = "outbid";
+                  statusText = "Outbid";
+                }
+                return `
+                  <tr>
+                    <td><a href="listing.html?id=${b.listing.id}">${escapeHTML(b.listing.title)}</a></td>
+                    <td>${formatPrice(b.highestBid.amount)}</td>
+                    <td>${formatPrice(b.listing.currentBid)}</td>
+                    <td><span class="status-pill ${statusClass}">${statusText}</span></td>
+                    <td>${b.tr.text}</td>
+                  </tr>
+                `;
+              }).join("")}
+            </tbody>
+          </table>
+        `;
+      }
+    });
+  </script>
+</body>
+</html>

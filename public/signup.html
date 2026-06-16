@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sign up — BidHub</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div id="navbar"></div>
+
+  <div class="auth-wrap">
+    <div class="panel">
+      <h1>Create your account</h1>
+      <p class="sub">Join BidHub to start bidding and selling in minutes.</p>
+
+      <div class="error-msg" id="errorMsg"></div>
+
+      <form id="signupForm">
+        <div class="field">
+          <label for="name">Full name</label>
+          <input type="text" id="name" required placeholder="Jane Doe" autocomplete="name">
+        </div>
+        <div class="field">
+          <label for="email">Email</label>
+          <input type="email" id="email" required placeholder="you@example.com" autocomplete="email">
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input type="password" id="password" required placeholder="At least 6 characters" minlength="6" autocomplete="new-password">
+        </div>
+        <div class="field">
+          <label for="password2">Confirm password</label>
+          <input type="password" id="password2" required placeholder="Re-enter password" minlength="6" autocomplete="new-password">
+        </div>
+        <button type="submit" class="btn btn-primary btn-block">Create account</button>
+      </form>
+
+      <div class="form-footer">
+        Already have an account? <a href="signin.html">Sign in</a>
+      </div>
+    </div>
+  </div>
+
+  <div id="footer"></div>
+
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script>
+    document.getElementById("signupForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const errorEl = document.getElementById("errorMsg");
+      errorEl.classList.remove("show");
+
+      const name = document.getElementById("name").value.trim();
+      const email = document.getElementById("email").value.trim();
+      const password = document.getElementById("password").value;
+      const password2 = document.getElementById("password2").value;
+
+      if (password !== password2) {
+        errorEl.textContent = "Passwords do not match.";
+        errorEl.classList.add("show");
+        return;
+      }
+
+      try {
+        await registerUser({ name, email, password });
+        toast(`Welcome to BidHub, ${name.split(" ")[0]}!`);
+        setTimeout(() => window.location.href = "index.html", 600);
+      } catch (err) {
+        errorEl.textContent = err.message;
+        errorEl.classList.add("show");
+      }
+    });
+  </script>
+</body>
+</html>

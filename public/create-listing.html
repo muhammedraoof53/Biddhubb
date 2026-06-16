@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>List an item — BidHub</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+</head>
+<body>
+  <div id="navbar"></div>
+
+  <div class="container" style="max-width:680px;">
+    <h1 class="page-title">List an item</h1>
+    <p class="page-sub">Set a starting price, add photos, and let the bidding begin.</p>
+
+    <div class="panel">
+      <div class="error-msg" id="errorMsg"></div>
+      <div class="success-msg" id="successMsg"></div>
+
+      <form id="listingForm">
+        <div class="field">
+          <label for="title">Title</label>
+          <input type="text" id="title" required placeholder="e.g. Vintage Canon AE-1 Film Camera" maxlength="100">
+        </div>
+
+        <div class="field">
+          <label for="category">Category</label>
+          <select id="category" required>
+            <option value="" disabled selected>Select a category</option>
+            ${""}
+          </select>
+        </div>
+
+        <div class="field">
+          <label for="description">Description</label>
+          <textarea id="description" required placeholder="Describe the item's condition, history, and any details buyers should know."></textarea>
+        </div>
+
+        <div class="field">
+          <label>Photos (up to 6)</label>
+          <div class="upload-zone" id="uploadZone">
+            <input type="file" id="imageInput" accept="image/*" multiple>
+            <p>📷 Click to upload or drag and drop images here</p>
+          </div>
+          <div class="upload-preview" id="uploadPreview"></div>
+        </div>
+
+        <div class="field">
+          <label for="startingPrice">Starting price (USD)</label>
+          <input type="number" id="startingPrice" required min="1" step="0.01" placeholder="50.00">
+        </div>
+
+        <div class="field">
+          <label for="bidIncrement">Minimum bid increment (USD)</label>
+          <input type="number" id="bidIncrement" required min="1" step="0.01" placeholder="5.00" value="5">
+          <div class="field-hint">Each new bid must be at least this much higher than the current bid.</div>
+        </div>
+
+        <div class="field">
+          <label for="durationHours">Auction duration</label>
+          <select id="durationHours" required>
+            <option value="1">1 hour</option>
+            <option value="6">6 hours</option>
+            <option value="24" selected>1 day</option>
+            <option value="72">3 days</option>
+            <option value="168">7 days</option>
+          </select>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-block">Publish listing</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="footer"></div>
+
+  <script src="js/api.js"></script>
+  <script src="js/ui.js"></script>
+  <script>
+    // Require auth
+    document.addEventListener("DOMContentLoaded", async () => {
+      const user = await requireAuth("signin.html");
+      if (!user) return;
+
+      // Populate categories
+      const categorySelect = document.getElementById("category");
+      categorySelect.innerHTML = `<option value="" disabled selected>Select a category</option>` +
+        CATEGORIES.map(c => `<option value="${c}">${c}</option>`).join("");
+
+      const uploader = setupImageUpload("uploadZone", "imageInput", "uploadPreview", () => {});
+
+      document.getElementById("listingForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const errorEl = document.getElementById("errorMsg");
+        const successEl = document.getElementById("successMsg");
+        errorEl.classList.remove("show");
+        successEl.classList.remove("show");
+
+        const data = {
+          title: document.getElementById("title").value.trim(),
+          category: document.getElementById("category").value,
+          description: document.getElementById("description").value.trim(),
+          startingPrice: document.getElementById("startingPrice").value,
+          bidIncrement: document.getElementById("bidIncrement").value,
+          durationHours: Number(document.getElementById("durationHours").value),
+          images: uploader.getFiles(),
+        };
+
+        if (!data.category) {
+          errorEl.textContent = "Please select a category.";
+          errorEl.classList.add("show");
+          return;
+        }
+
+        if (Number(data.startingPrice) <= 0) {
+          errorEl.textContent = "Starting price must be greater than zero.";
+          errorEl.classList.add("show");
+          return;
+        }
+
+        try {
+          const listing = await createListing(data);
+          successEl.textContent = "Listing published! Redirecting...";
+          successEl.classList.add("show");
+          setTimeout(() => window.location.href = `listing.html?id=${listing.id}`, 700);
+        } catch (err) {
+          errorEl.textContent = err.message;
+          errorEl.classList.add("show");
+        }
+      });
+    });
+  </script>
+</body>
+</html>
